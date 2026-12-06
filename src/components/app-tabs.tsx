@@ -89,6 +89,10 @@ export default function AppTabs() {
           name="schedule"
           options={{ title: "Agenda", tabBarIcon: tabIcon("calendar-week") }}
         />
+        <Tabs.Screen
+          name="settings"
+          options={{ title: "Ajustes", tabBarIcon: tabIcon("cog-outline") }}
+        />
       </Tabs>
 
       <ModeMenu

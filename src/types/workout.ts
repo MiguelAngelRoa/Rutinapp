@@ -1,9 +1,26 @@
-export type Exercise = {
+export type ExerciseMeasurement = 'reps' | 'time';
+
+export type WorkoutFormat = 'normal' | 'for_time' | 'emom' | 'wod';
+
+export type ExercisePrescription = {
   id: string;
   name: string;
-  sets: number;
   reps: number;
+  usesWeight?: boolean;
+  weight?: number | null;
+  measurement?: ExerciseMeasurement;
+  durationSeconds?: number | null;
+};
+
+export type ExtraExercise = ExercisePrescription;
+
+export type Exercise = ExercisePrescription & {
+  sets: number;
   restSeconds: number;
+  seriesName?: string;
+  format?: WorkoutFormat;
+  formatSeconds?: number | null;
+  extraExercises?: ExtraExercise[];
 };
 
 export type Routine = {
@@ -61,15 +78,58 @@ export type RoutineSharePayload = {
   routine: Routine;
 };
 
+function isValidMeasurement(value: unknown): value is ExerciseMeasurement | undefined {
+  return value == null || value === 'reps' || value === 'time';
+}
+
+function isValidWeight(value: unknown): boolean {
+  return value == null || (typeof value === 'number' && value >= 0);
+}
+
+function isValidDuration(value: unknown): boolean {
+  return value == null || (typeof value === 'number' && value >= 0);
+}
+
+function isValidFormat(value: unknown): value is WorkoutFormat | undefined {
+  return (
+    value == null || value === 'normal' || value === 'for_time' || value === 'emom' || value === 'wod'
+  );
+}
+
+function isExtraExercise(value: unknown): value is ExtraExercise {
+  if (typeof value !== 'object' || value == null) return false;
+  const extra = value as Partial<ExtraExercise>;
+  return (
+    typeof extra.id === 'string' &&
+    typeof extra.name === 'string' &&
+    typeof extra.reps === 'number' &&
+    (extra.usesWeight == null || typeof extra.usesWeight === 'boolean') &&
+    isValidWeight(extra.weight) &&
+    isValidMeasurement(extra.measurement) &&
+    isValidDuration(extra.durationSeconds)
+  );
+}
+
 export function isExercise(value: unknown): value is Exercise {
   if (typeof value !== 'object' || value == null) return false;
   const exercise = value as Partial<Exercise>;
+  const validExtras =
+    exercise.extraExercises == null ||
+    (Array.isArray(exercise.extraExercises) && exercise.extraExercises.every(isExtraExercise));
   return (
     typeof exercise.id === 'string' &&
     typeof exercise.name === 'string' &&
     typeof exercise.sets === 'number' &&
     typeof exercise.reps === 'number' &&
-    typeof exercise.restSeconds === 'number'
+    typeof exercise.restSeconds === 'number' &&
+    (exercise.usesWeight == null || typeof exercise.usesWeight === 'boolean') &&
+    isValidWeight(exercise.weight) &&
+    isValidMeasurement(exercise.measurement) &&
+    isValidDuration(exercise.durationSeconds) &&
+    isValidFormat(exercise.format) &&
+    isValidDuration(exercise.formatSeconds) &&
+    (exercise.seriesName == null || typeof exercise.seriesName === 'string') &&
+    validExtras
   );
 }
 
@@ -137,13 +197,56 @@ export function mondayFirstIndex(jsDay: number): number {
   return (jsDay + 6) % 7;
 }
 
-export function createExercise(partial: Partial<Exercise> = {}): Exercise {
+function normalizePrescription(partial: Partial<ExercisePrescription>): ExercisePrescription {
+  const usesWeight = partial.usesWeight === true;
+  const weight =
+    usesWeight && typeof partial.weight === 'number' && partial.weight >= 0 ? partial.weight : null;
+  const measurement: ExerciseMeasurement = partial.measurement === 'time' ? 'time' : 'reps';
+  const durationSeconds =
+    measurement === 'time' &&
+    typeof partial.durationSeconds === 'number' &&
+    partial.durationSeconds > 0
+      ? partial.durationSeconds
+      : null;
   return {
     id: partial.id ?? createId(),
     name: partial.name ?? '',
+    reps: typeof partial.reps === 'number' && partial.reps >= 0 ? partial.reps : 10,
+    usesWeight,
+    weight,
+    measurement,
+    durationSeconds,
+  };
+}
+
+export function createExtraExercise(partial: Partial<ExtraExercise> = {}): ExtraExercise {
+  return normalizePrescription(partial);
+}
+
+export function createExercise(partial: Partial<Exercise> = {}): Exercise {
+  const extraExercises = Array.isArray(partial.extraExercises)
+    ? partial.extraExercises.map((extra) => createExtraExercise(extra))
+    : [];
+  const format: WorkoutFormat =
+    partial.format === 'for_time' ||
+    partial.format === 'emom' ||
+    partial.format === 'wod'
+      ? partial.format
+      : 'normal';
+  const formatSeconds =
+    format !== 'normal' &&
+    typeof partial.formatSeconds === 'number' &&
+    partial.formatSeconds > 0
+      ? partial.formatSeconds
+      : null;
+  return {
+    ...normalizePrescription(partial),
     sets: partial.sets ?? 3,
-    reps: partial.reps ?? 10,
     restSeconds: partial.restSeconds ?? 60,
+    seriesName: partial.seriesName ?? '',
+    format,
+    formatSeconds,
+    extraExercises,
   };
 }
 

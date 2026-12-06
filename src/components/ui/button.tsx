@@ -1,3 +1,5 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -6,11 +8,14 @@ import { useTheme } from '@/hooks/use-theme';
 
 export type ButtonVariant = 'primary' | 'success' | 'ghost' | 'danger' | 'outline' | 'dark';
 
+export type ButtonIcon = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
 export type ButtonProps = PressableProps & {
   label: string;
   variant?: ButtonVariant;
   size?: 'md' | 'lg';
   labelColor?: string;
+  icon?: ButtonIcon;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -19,6 +24,7 @@ export function Button({
   variant = 'primary',
   size = 'lg',
   labelColor,
+  icon,
   disabled,
   style,
   ...rest
@@ -63,6 +69,13 @@ export function Button({
         style,
       ]}
       {...rest}>
+      {icon ? (
+        <MaterialCommunityIcons
+          name={icon}
+          size={size === 'lg' ? 20 : 18}
+          color={color}
+        />
+      ) : null}
       <ThemedText style={[styles.label, { color }, size === 'lg' ? styles.labelLg : styles.labelMd]}>
         {label}
       </ThemedText>

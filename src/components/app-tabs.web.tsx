@@ -50,6 +50,9 @@ export default function AppTabs() {
           <TabTrigger name="schedule" href="/schedule" asChild>
             <TabButton>Agenda</TabButton>
           </TabTrigger>
+          <TabTrigger name="settings" href="/settings" asChild>
+            <TabButton>Ajustes</TabButton>
+          </TabTrigger>
         </CustomTabList>
       </TabList>
       <ModeMenu visible={menuVisible} onClose={() => setMenuVisible(false)} />

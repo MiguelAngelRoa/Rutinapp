@@ -70,6 +70,10 @@ export function RoutineProgramScreen({ contentTopInset }: RoutineProgramScreenPr
     (sum, exercise) => sum + exercise.sets,
     0,
   );
+  const totalExercises = routine.exercises.reduce(
+    (sum, exercise) => sum + 1 + (exercise.extraExercises?.length ?? 0),
+    0,
+  );
 
   const insets = {
     top: contentTopInset ?? safeAreaInsets.top + TopInset,
@@ -168,8 +172,8 @@ export function RoutineProgramScreen({ contentTopInset }: RoutineProgramScreenPr
                 style={[styles.nameInput, { color: theme.text }]}
               />
               <ThemedText type="small" themeColor="textSecondary">
-                {routine.exercises.length}{" "}
-                {routine.exercises.length === 1 ? "ejercicio" : "ejercicios"} ·{" "}
+                {totalExercises}{" "}
+                {totalExercises === 1 ? "ejercicio" : "ejercicios"} ·{" "}
                 {totalSets} series
               </ThemedText>
             </View>

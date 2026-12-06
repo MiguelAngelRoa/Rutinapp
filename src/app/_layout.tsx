@@ -11,6 +11,7 @@ import AppTabs from "@/components/app-tabs";
 import { RoutineImportDialog } from "@/components/routine-import-dialog";
 import { RoutineImportLink } from "@/components/routine-import-link";
 import { ModeProvider } from "@/context/mode-context";
+import { SettingsProvider } from "@/context/settings-context";
 import { WorkoutProvider } from "@/context/workout-context";
 
 SplashScreen.preventAutoHideAsync();
@@ -34,11 +35,13 @@ export default function TabLayout() {
       <ThemeProvider value={AppTheme}>
         <WorkoutProvider>
           <ModeProvider>
-            <AgendaNotifications />
-            <AnimatedSplashOverlay />
-            <AppTabs />
-            <RoutineImportLink />
-            <RoutineImportDialog />
+            <SettingsProvider>
+              <AgendaNotifications />
+              <AnimatedSplashOverlay />
+              <AppTabs />
+              <RoutineImportLink />
+              <RoutineImportDialog />
+            </SettingsProvider>
           </ModeProvider>
         </WorkoutProvider>
       </ThemeProvider>

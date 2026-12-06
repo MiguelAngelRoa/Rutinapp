@@ -29,6 +29,8 @@ export const Colors = {
     onAccent: '#000000',
     /** Hairline borders: medium white-gray */
     border: '#4A4A52',
+    /** Softer hairline for nested surfaces */
+    borderSoft: '#323744',
     /** Positive feedback (rest finished, workout done) */
     success: '#4ADE80',
     /** Soft green tint for finished states */
@@ -45,6 +47,7 @@ export const Colors = {
     accentSoft: '#1F2B10',
     onAccent: '#000000',
     border: '#4A4A52',
+    borderSoft: '#323744',
     success: '#4ADE80',
     successSoft: '#12331E',
   },

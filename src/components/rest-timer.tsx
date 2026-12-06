@@ -12,6 +12,7 @@ export type RestTimerProps = {
   remainingSeconds: number;
   durationSeconds: number;
   onAdjustSeconds?: (deltaSeconds: number) => void;
+  variant?: 'rest' | 'format';
 };
 
 export function RestTimer({
@@ -19,18 +20,22 @@ export function RestTimer({
   remainingSeconds,
   durationSeconds,
   onAdjustSeconds,
+  variant = 'rest',
 }: RestTimerProps) {
   const theme = useTheme();
+  const isFormat = variant === 'format';
+
+  const progress = Math.max(0, Math.min(1, remainingSeconds / durationSeconds));
 
   if (phase === 'idle') {
     return (
       <View style={styles.restRow}>
         <ThemedText type="small" themeColor="textSecondary">
-          Descanso entre series
+          {isFormat ? 'For time' : 'Descanso entre series'}
         </ThemedText>
         <View style={[styles.chip, { backgroundColor: theme.accentSoft }]}>
           <ThemedText type="smallBold" style={{ color: theme.accent }}>
-            {formatRest(durationSeconds)}
+            {isFormat ? formatTime(durationSeconds) : formatRest(durationSeconds)}
           </ThemedText>
         </View>
       </View>
@@ -41,50 +46,67 @@ export function RestTimer({
   const accent = theme.onAccent;
   const fill = finished ? theme.success : theme.accent;
 
-  const progress = Math.max(0, Math.min(1, remainingSeconds / durationSeconds));
+  const statusLabel = isFormat
+    ? finished
+      ? 'For time terminado'
+      : 'For time'
+    : finished
+      ? 'Descanso terminado'
+      : 'Descanso';
+  const hintLabel = isFormat
+    ? finished
+      ? 'Tiempo cumplido · continúa'
+      : 'Sigue hasta cumplir el tiempo'
+    : finished
+      ? 'Listo para la siguiente serie'
+      : 'Pulsa «Saltar descanso» para continuar';
 
   return (
-    <View style={styles.content}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Restar 30 segundos"
-        onPress={() => onAdjustSeconds?.(-30)}
-        hitSlop={8}
-        style={({ pressed }) => [
-          styles.adjustButton,
-          styles.adjustLeft,
-          { backgroundColor: theme.background },
-          pressed && styles.adjustPressed,
-        ]}
-      >
-        <MaterialCommunityIcons name="minus" size={18} color={fill} />
-        <ThemedText type="smallBold" style={[styles.adjustLabel, { color: fill }]}>
-          30
-        </ThemedText>
-      </Pressable>
+    <View style={[styles.content, isFormat && styles.contentFormat]}>
+      {!isFormat ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Restar 30 segundos"
+            onPress={() => onAdjustSeconds?.(-30)}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.adjustButton,
+              styles.adjustLeft,
+              { backgroundColor: theme.background },
+              pressed && styles.adjustPressed,
+            ]}
+          >
+            <MaterialCommunityIcons name="minus" size={18} color={fill} />
+            <ThemedText type="smallBold" style={[styles.adjustLabel, { color: fill }]}>
+              30
+            </ThemedText>
+          </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Sumar 30 segundos"
-        onPress={() => onAdjustSeconds?.(30)}
-        hitSlop={8}
-        style={({ pressed }) => [
-          styles.adjustButton,
-          styles.adjustRight,
-          { backgroundColor: theme.background },
-          pressed && styles.adjustPressed,
-        ]}
-      >
-        <MaterialCommunityIcons name="plus" size={18} color={fill} />
-        <ThemedText type="smallBold" style={[styles.adjustLabel, { color: fill }]}>
-          30
-        </ThemedText>
-      </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sumar 30 segundos"
+            onPress={() => onAdjustSeconds?.(30)}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.adjustButton,
+              styles.adjustRight,
+              { backgroundColor: theme.background },
+              pressed && styles.adjustPressed,
+            ]}
+          >
+            <MaterialCommunityIcons name="plus" size={18} color={fill} />
+            <ThemedText type="smallBold" style={[styles.adjustLabel, { color: fill }]}>
+              30
+            </ThemedText>
+          </Pressable>
+        </>
+      ) : null}
 
       <View style={styles.statusRow}>
         <View style={[styles.statusDot, { backgroundColor: accent }]} />
         <ThemedText type="caps" style={{ color: accent }}>
-          {finished ? 'Descanso terminado' : 'Descanso'}
+          {statusLabel}
         </ThemedText>
       </View>
 
@@ -99,7 +121,7 @@ export function RestTimer({
       )}
 
       <ThemedText type="small" style={[styles.hint, { color: accent }]}>
-        {finished ? 'Listo para la siguiente serie' : 'Pulsa «Saltar descanso» para continuar'}
+        {hintLabel}
       </ThemedText>
     </View>
   );
@@ -115,6 +137,9 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     paddingTop: Spacing.five + Spacing.three,
     paddingBottom: Spacing.two,
+  },
+  contentFormat: {
+    paddingTop: Spacing.three,
   },
   adjustButton: {
     position: 'absolute',
@@ -180,6 +205,9 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   hint: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: 500,
     textAlign: 'center',
   },
 });

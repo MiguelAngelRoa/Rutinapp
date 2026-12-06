@@ -23,7 +23,9 @@ if (Platform.OS !== 'web') {
       // app is in the foreground: the in-app whistle already alerts the user.
       // In the background/PiP the native service presents them directly (this
       // handler is not consulted), so the alert still reaches the user there.
-      const isRest = notification.request.content.data?.kind === 'rest';
+      const isRest =
+        notification.request.content.data?.kind === 'rest' ||
+        notification.request.content.data?.kind === 'format';
       if (isRest) {
         return {
           shouldShowBanner: false,

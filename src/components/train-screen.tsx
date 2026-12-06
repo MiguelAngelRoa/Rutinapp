@@ -32,17 +32,19 @@ import { RoutineSaveDialog } from "@/components/routine-save-dialog";
 import { RoutineSidebar } from "@/components/routine-sidebar";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonIcon } from "@/components/ui/button";
 import {
   MaxContentWidth,
   Radius,
   Spacing,
   TopInset,
 } from "@/constants/theme";
+import { useSettings } from "@/context/settings-context";
 import { useWorkout } from "@/context/workout-context";
+import { useFormatTimer } from "@/hooks/use-format-timer";
 import { useRestTimer, openNotificationSettings, openExactAlarmSettings } from "@/hooks/use-rest-timer";
 import { useTheme } from "@/hooks/use-theme";
-import type { Routine } from "@/types/workout";
+import type { ExercisePrescription, Routine } from "@/types/workout";
 import { formatTime } from "@/utils/format";
 
 type TrainScreenProps = {
@@ -58,6 +60,8 @@ const EXACT_ALARM_HINT_KEY = "rutinapp:exact-alarm-hint-dismissed:v1";
 
 export function TrainScreen({ contentTopInset }: TrainScreenProps) {
   const { routine } = useWorkout();
+  const { settings } = useSettings();
+  const weightUnit = settings.weightUnit;
   const [sessionRoutine, setSessionRoutine] = useState<Routine>(routine);
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [completedSets, setCompletedSets] = useState(0);
@@ -69,6 +73,8 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
   const [saveVisible, setSaveVisible] = useState(false);
   const [exactAlarmHintDismissed, setExactAlarmHintDismissed] = useState(true);
   const restTimer = useRestTimer();
+  const formatTimer = useFormatTimer();
+  const stopFormatTimer = formatTimer.stop;
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -93,21 +99,62 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     player.play();
   };
 
-  const heroMode =
-    restTimer.phase === "idle" ? 0 : restTimer.phase === "finished" ? 2 : 1;
+  const exercise = sessionRoutine.exercises[exerciseIndex];
+  const isMulti = (exercise?.extraExercises?.length ?? 0) > 0;
+  const prescriptions: ExercisePrescription[] = exercise
+    ? [exercise, ...(exercise.extraExercises ?? [])]
+    : [];
+  const isLastExercise = exerciseIndex >= sessionRoutine.exercises.length - 1;
+  const isForTime = exercise?.format === "for_time";
+  const activeSets = isForTime ? 1 : (exercise?.sets ?? 0);
+  const allSetsDone = exercise != null && completedSets >= activeSets;
+  const canGoBack = completedSets > 0 || exerciseIndex > 0;
+  const forTimeSeconds = exercise?.formatSeconds ?? 600;
+
+  const forTimeRemaining =
+    formatTimer.phase === "idle" ? forTimeSeconds : formatTimer.remainingSeconds;
+  const forTimeElapsed = 1 - forTimeRemaining / Math.max(1, forTimeSeconds);
+  const formatProgress = isForTime
+    ? Math.max(0, Math.min(1, (forTimeElapsed - 0.6) / 0.4))
+    : 0;
+
+  const formatTimerActive = isForTime && formatTimer.phase !== "idle";
+  const resting = restTimer.phase !== "idle" || formatTimerActive;
+
+  const heroMode = formatTimerActive
+    ? formatTimer.phase === "finished"
+      ? 2
+      : 1
+    : restTimer.phase === "idle"
+      ? 0
+      : restTimer.phase === "finished"
+        ? 2
+        : 1;
   const heroModeValue = useSharedValue(heroMode);
+  const formatProgressValue = useSharedValue(formatProgress);
 
   useEffect(() => {
     heroModeValue.value = withTiming(heroMode, { duration: 300 });
   }, [heroMode, heroModeValue]);
 
-  const screenBg = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
+  useEffect(() => {
+    formatProgressValue.value = withTiming(formatProgress, { duration: 450 });
+  }, [formatProgress, formatProgressValue]);
+
+  const screenBg = useAnimatedStyle(() => {
+    const colorProgress = interpolate(
       heroModeValue.value,
       [0, 1, 2],
-      [theme.background, theme.accent, theme.success],
-    ),
-  }));
+      [0, 0.33 + formatProgressValue.value * 0.33, 1],
+    );
+    return {
+      backgroundColor: interpolateColor(
+        colorProgress,
+        [0, 0.33, 0.66, 1],
+        [theme.background, theme.accent, theme.success, theme.success],
+      ),
+    };
+  });
 
   const heroInfoOpacity = useAnimatedStyle(() => ({
     opacity: interpolate(heroModeValue.value, [0, 1, 2], [1, 0, 0]),
@@ -117,20 +164,26 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     opacity: interpolate(heroModeValue.value, [0, 1, 2], [0, 1, 1]),
   }));
 
-  const resting = restTimer.phase !== "idle";
-
-  const exercise = sessionRoutine.exercises[exerciseIndex];
-  const isLastExercise = exerciseIndex >= sessionRoutine.exercises.length - 1;
-  const allSetsDone = exercise != null && completedSets >= exercise.sets;
-  const canGoBack = completedSets > 0 || exerciseIndex > 0;
+  const formatPrescription = (item: ExercisePrescription, suffix = "") => {
+    const base =
+      item.measurement === "time"
+        ? formatTime(item.durationSeconds ?? 60)
+        : `${item.reps} reps`;
+    const weight =
+      item.usesWeight && item.weight != null ? ` · ${item.weight} ${weightUnit}` : "";
+    return `${base}${suffix}${weight}`;
+  };
 
   const totalSets = sessionRoutine.exercises.reduce(
-    (sum, item) => sum + item.sets,
+    (sum, item) => sum + (item.format === "for_time" ? 1 : item.sets),
     0,
   );
   const completedSetsBefore = sessionRoutine.exercises
     .slice(0, exerciseIndex)
-    .reduce((sum, item) => sum + item.sets, 0);
+    .reduce(
+      (sum, item) => sum + (item.format === "for_time" ? 1 : item.sets),
+      0,
+    );
   const completedSetsTotal = completedSetsBefore + completedSets;
   const sessionProgress = totalSets > 0 ? completedSetsTotal / totalSets : 0;
 
@@ -152,6 +205,23 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     }
   }, [restTimer.phase, restTimer.endTime, restFinishSound]);
 
+  const prevFormatPhaseRef = useRef(formatTimer.phase);
+  useEffect(() => {
+    const prev = prevFormatPhaseRef.current;
+    prevFormatPhaseRef.current = formatTimer.phase;
+    if (prev !== "finished" && formatTimer.phase === "finished") {
+      setCompletedSets((count) => Math.max(count, 1));
+      const endTime = formatTimer.endTime;
+      const justFinished = endTime != null && Date.now() - endTime < 1500;
+      if (justFinished && AppState.currentState === "active") {
+        if (Platform.OS !== "web") {
+          Vibration.vibrate(400);
+        }
+        playBeep(restFinishSound);
+      }
+    }
+  }, [formatTimer.phase, formatTimer.endTime, restFinishSound]);
+
   const stopRestTimer = restTimer.stop;
 
   useEffect(() => {
@@ -160,7 +230,12 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     setCompletedSets(0);
     setDone(false);
     stopRestTimer();
-  }, [routine, stopRestTimer]);
+    stopFormatTimer();
+  }, [routine, stopRestTimer, stopFormatTimer]);
+
+  useEffect(() => {
+    stopFormatTimer();
+  }, [exerciseIndex, stopFormatTimer]);
 
   const completeSet = () => {
     if (exercise == null) return;
@@ -170,6 +245,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     playBeep(setDoneSound);
     if (closesWorkout) {
       restTimer.stop();
+      stopFormatTimer();
       setDone(true);
       return;
     }
@@ -184,6 +260,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
       setCompletedSets(0);
     }
     restTimer.stop();
+    stopFormatTimer();
   };
 
   const resetSession = () => {
@@ -192,6 +269,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     setCompletedSets(0);
     setDone(false);
     restTimer.stop();
+    stopFormatTimer();
   };
 
   const handleConfirmRestart = () => {
@@ -202,6 +280,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
   const handleConfirmUndo = () => {
     setUndoModalVisible(false);
     restTimer.stop();
+    stopFormatTimer();
     if (completedSets > 0) {
       setCompletedSets((count) => Math.max(0, count - 1));
       return;
@@ -209,7 +288,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     if (exerciseIndex > 0) {
       const previous = sessionRoutine.exercises[exerciseIndex - 1];
       setExerciseIndex(exerciseIndex - 1);
-      setCompletedSets(previous?.sets ?? 0);
+      setCompletedSets(previous?.format === "for_time" ? 1 : (previous?.sets ?? 0));
     }
   };
 
@@ -228,6 +307,13 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
   };
 
   const getPrimaryLabel = () => {
+    if (isForTime) {
+      if (formatTimer.phase === "running") return "Detener";
+      if (formatTimer.phase === "finished") {
+        return isLastExercise ? "Terminar rutina" : "Siguiente ejercicio";
+      }
+      return "Iniciar";
+    }
     if (restTimer.phase === "resting") return "Saltar descanso";
     if (restTimer.phase === "finished") {
       return allSetsDone
@@ -242,7 +328,46 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
     return `Completar serie ${completedSets + 1} de ${exercise?.sets ?? 0}`;
   };
 
+  const getPrimaryIcon = (): ButtonIcon => {
+    if (isForTime) {
+      if (formatTimer.phase === "running") return "pause";
+      if (formatTimer.phase === "finished") {
+        return isLastExercise ? "flag-checkered" : "arrow-right";
+      }
+      return "play";
+    }
+    if (restTimer.phase === "resting") return "skip-forward";
+    if (restTimer.phase === "finished") {
+      return allSetsDone
+        ? isLastExercise
+          ? "flag-checkered"
+          : "arrow-right"
+        : "arrow-right";
+    }
+    if (allSetsDone) {
+      return isLastExercise ? "flag-checkered" : "arrow-right";
+    }
+    return "check";
+  };
+
+  const primaryPhase = isForTime ? formatTimer.phase : restTimer.phase;
+  const primaryIdle = primaryPhase === "idle";
+  const primaryFinished = primaryPhase === "finished";
+
   const handlePrimary = () => {
+    if (isForTime) {
+      if (formatTimer.phase === "running") {
+        formatTimer.stop();
+        setCompletedSets(0);
+        return;
+      }
+      if (formatTimer.phase === "finished") {
+        advance();
+        return;
+      }
+      formatTimer.start(forTimeSeconds);
+      return;
+    }
     if (restTimer.phase === "resting") {
       playBeep(setDoneSound);
       restTimer.finish();
@@ -322,7 +447,8 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const inRestPhase = restTimer.phase === "resting" || restTimer.phase === "finished";
-    if (inRestPhase) {
+    const pipEnabled = settings.backgroundPip && inRestPhase;
+    if (pipEnabled) {
       try {
         ExpoPip.setPictureInPictureParams({
           autoEnterEnabled: true,
@@ -345,7 +471,7 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
       } catch {}
     }
     return undefined;
-  }, [restTimer.phase]);
+  }, [restTimer.phase, settings.backgroundPip]);
 
   if (pip.isInPipMode) {
     return (
@@ -542,98 +668,149 @@ export function TrainScreen({ contentTopInset }: TrainScreenProps) {
                           type="caps"
                           style={[styles.heroChipText, { color: theme.accent }]}
                         >
-                          {allSetsDone
-                            ? "Series completadas"
-                            : `Serie ${completedSets + 1} de ${exercise.sets}`}
+                          {isForTime
+                            ? allSetsDone
+                              ? "For time completado"
+                              : "For time"
+                            : allSetsDone
+                              ? "Series completadas"
+                              : `Serie ${completedSets + 1} de ${exercise.sets}`}
                         </ThemedText>
                       </View>
-                      <ThemedText style={styles.heroTitle}>
-                        {exercise.name || "Sin nombre"}
-                      </ThemedText>
-                      <ThemedText
-                        themeColor="textSecondary"
-                        style={styles.heroMeta}
-                      >
-                        {exercise.reps} reps por serie
-                      </ThemedText>
-                      <View style={styles.setRow}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            completedSets > 0
-                              ? "Volver a la serie anterior"
-                              : "Volver al ejercicio anterior"
-                          }
-                          disabled={!canGoBack}
-                          onPress={() => setUndoModalVisible(true)}
-                          hitSlop={8}
-                          style={({ pressed }) => [
-                            styles.setArrow,
-                            { borderColor: theme.border },
-                            !canGoBack && styles.setArrowDisabled,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <MaterialCommunityIcons
-                            name="chevron-left"
-                            size={24}
-                            color={theme.accent}
-                          />
-                        </Pressable>
-                        <SetDots total={exercise.sets} completed={completedSets} />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            allSetsDone
-                              ? "Ir al siguiente ejercicio"
-                              : "Completar siguiente serie"
-                          }
-                          onPress={handleForward}
-                          hitSlop={8}
-                          style={({ pressed }) => [
-                            styles.setArrow,
-                            { borderColor: theme.border },
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <MaterialCommunityIcons
-                            name="chevron-right"
-                            size={24}
-                            color={theme.accent}
-                          />
-                        </Pressable>
-                      </View>
-                      <RestTimer
-                        phase="idle"
-                        remainingSeconds={restTimer.remainingSeconds}
-                        durationSeconds={exercise.restSeconds}
-                        onAdjustSeconds={restTimer.adjust}
-                      />
+                      {isMulti ? (
+                        <>
+                          <ThemedText style={styles.heroTitle}>
+                            {exercise.seriesName || "Serie"}
+                          </ThemedText>
+                          <View style={styles.extraExercises}>
+                            {prescriptions.map((item, index) => (
+                              <View key={item.id} style={styles.extraExerciseRow}>
+                                <ThemedText style={styles.extraExerciseName}>
+                                  {index + 1}. {item.name || "Sin nombre"}
+                                </ThemedText>
+                                <ThemedText
+                                  type="small"
+                                  themeColor="textSecondary"
+                                  style={styles.extraExerciseText}
+                                >
+                                  {formatPrescription(item)}
+                                </ThemedText>
+                              </View>
+                            ))}
+                          </View>
+                        </>
+                      ) : (
+                        <>
+                          <ThemedText style={styles.heroTitle}>
+                            {exercise.name || "Sin nombre"}
+                          </ThemedText>
+                          <ThemedText
+                            themeColor="textSecondary"
+                            style={styles.heroMeta}
+                          >
+                            {isForTime
+                              ? `Por tiempo · ${formatTime(forTimeSeconds)}`
+                              : formatPrescription(exercise, " por serie")}
+                          </ThemedText>
+                        </>
+                      )}
+                      {!isForTime ? (
+                        <View style={styles.setRow}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              completedSets > 0
+                                ? "Volver a la serie anterior"
+                                : "Volver al ejercicio anterior"
+                            }
+                            disabled={!canGoBack}
+                            onPress={() => setUndoModalVisible(true)}
+                            hitSlop={8}
+                            style={({ pressed }) => [
+                              styles.setArrow,
+                              { borderColor: theme.border },
+                              !canGoBack && styles.setArrowDisabled,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <MaterialCommunityIcons
+                              name="chevron-left"
+                              size={24}
+                              color={theme.accent}
+                            />
+                          </Pressable>
+                          <SetDots total={exercise.sets} completed={completedSets} />
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              allSetsDone
+                                ? "Ir al siguiente ejercicio"
+                                : "Completar siguiente serie"
+                            }
+                            onPress={handleForward}
+                            hitSlop={8}
+                            style={({ pressed }) => [
+                              styles.setArrow,
+                              { borderColor: theme.border },
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <MaterialCommunityIcons
+                              name="chevron-right"
+                              size={24}
+                              color={theme.accent}
+                            />
+                          </Pressable>
+                        </View>
+                      ) : null}
+                      {!isForTime ? (
+                        <RestTimer
+                          phase="idle"
+                          remainingSeconds={restTimer.remainingSeconds}
+                          durationSeconds={exercise.restSeconds}
+                          onAdjustSeconds={restTimer.adjust}
+                        />
+                      ) : null}
                     </Animated.View>
 
-                    <Animated.View
-                      pointerEvents={restTimer.phase === "idle" ? "none" : "auto"}
-                      style={[styles.heroOverlay, heroRestOpacity]}
-                    >
-                      <RestTimer
-                        phase={restTimer.phase}
-                        remainingSeconds={restTimer.remainingSeconds}
-                        durationSeconds={exercise.restSeconds}
-                        onAdjustSeconds={restTimer.adjust}
-                      />
-                    </Animated.View>
+                    {isForTime ? (
+                      <Animated.View
+                        pointerEvents={formatTimer.phase === "idle" ? "none" : "auto"}
+                        style={[styles.heroOverlay, heroRestOpacity]}
+                      >
+                        <RestTimer
+                          variant="format"
+                          phase={
+                            formatTimer.phase === "finished" ? "finished" : "resting"
+                          }
+                          remainingSeconds={forTimeRemaining}
+                          durationSeconds={forTimeSeconds}
+                        />
+                      </Animated.View>
+                    ) : (
+                      <Animated.View
+                        pointerEvents={restTimer.phase === "idle" ? "none" : "auto"}
+                        style={[styles.heroOverlay, heroRestOpacity]}
+                      >
+                        <RestTimer
+                          phase={restTimer.phase}
+                          remainingSeconds={restTimer.remainingSeconds}
+                          durationSeconds={exercise.restSeconds}
+                          onAdjustSeconds={restTimer.adjust}
+                        />
+                      </Animated.View>
+                    )}
                   </View>
 
                   <View style={styles.heroAction}>
                     <Button
                       label={getPrimaryLabel()}
-                      variant={
-                        restTimer.phase === "idle" ? "primary" : "dark"
-                      }
+                      icon={getPrimaryIcon()}
+                      variant={primaryIdle ? "primary" : "dark"}
                       labelColor={
-                        restTimer.phase === "idle"
+                        primaryIdle
                           ? undefined
-                          : restTimer.phase === "finished"
+                          : primaryFinished
                             ? theme.success
                             : theme.accent
                       }
@@ -1006,6 +1183,26 @@ const styles = StyleSheet.create({
   heroMeta: {
     fontSize: 14,
     lineHeight: 20,
+    textAlign: "center",
+  },
+  extraExercises: {
+    alignItems: "center",
+    gap: Spacing.one,
+    marginTop: Spacing.two,
+  },
+  extraExerciseRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: Spacing.two,
+  },
+  extraExerciseName: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: 600,
+  },
+  extraExerciseText: {
     textAlign: "center",
   },
   dotsScroll: {

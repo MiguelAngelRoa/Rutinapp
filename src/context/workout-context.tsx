@@ -239,17 +239,23 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
         const stored = await AsyncStorage.getItem(STORAGE_KEY);
         const restored = stored != null ? parsePersisted(JSON.parse(stored)) : null;
         if (restored) {
-          nextRoutines = restored.routines;
+          nextRoutines = restored.routines.map((r) => ({
+            ...r,
+            exercises: r.exercises.map((e) => createExercise(e)),
+          }));
           nextActiveId = restored.activeRoutineId;
-          nextRoutine = restored.workingRoutine;
+          nextRoutine = {
+            ...restored.workingRoutine,
+            exercises: restored.workingRoutine.exercises.map((e) => createExercise(e)),
+          };
         } else {
           const legacy = await AsyncStorage.getItem(LEGACY_KEY);
           const legacyRoutine = legacy != null ? JSON.parse(legacy) : null;
           if (isRoutine(legacyRoutine)) {
-            const seeded = createRoutine(legacyRoutine.name, legacyRoutine.exercises);
+            const seeded = createRoutine(legacyRoutine.name, legacyRoutine.exercises.map((e) => createExercise(e)));
             nextRoutines = [seeded];
             nextActiveId = seeded.id;
-            nextRoutine = { name: legacyRoutine.name, exercises: legacyRoutine.exercises };
+            nextRoutine = { name: legacyRoutine.name, exercises: legacyRoutine.exercises.map((e) => createExercise(e)) };
           }
         }
 
@@ -335,7 +341,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
         setRoutine((current) => ({
           ...current,
           exercises: current.exercises.map((exercise) =>
-            exercise.id === id ? { ...exercise, ...patch } : exercise,
+            exercise.id === id ? createExercise({ ...exercise, ...patch }) : exercise,
           ),
         })),
       moveExercise: (fromIndex, toIndex) =>
@@ -411,7 +417,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
           const updated: SavedRoutine = {
             ...existing,
             name: trimmed,
-            exercises: routine.exercises.map((exercise) => ({ ...exercise })),
+            exercises: routine.exercises.map((exercise) => ({ ...createExercise(exercise) })),
             updatedAt: Date.now(),
           };
           setRoutines((current) =>
@@ -420,7 +426,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
           setActiveRoutineId(existing.id);
           return { id: existing.id, overwrote: true };
         }
-        const created = createRoutine(trimmed, routine.exercises);
+        const created = createRoutine(trimmed, routine.exercises.map((e) => createExercise(e)));
         setRoutines((current) => [...current, created]);
         setActiveRoutineId(created.id);
         return { id: created.id, overwrote: false };
@@ -428,7 +434,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
       loadRoutine: (id) => {
         const found = routines.find((item) => item.id === id);
         if (!found) return;
-        setRoutine({ name: found.name, exercises: found.exercises.map((e) => ({ ...e })) });
+        setRoutine({ name: found.name, exercises: found.exercises.map((e) => createExercise(e)) });
         setActiveRoutineId(id);
       },
       deleteRoutine: (id) => {
@@ -445,7 +451,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
       },
       importRoutine: (routine) => {
         const name = routine.name.trim() || DEFAULT_ROUTINE.name;
-        const exercises = routine.exercises.map((exercise) => ({ ...exercise }));
+        const exercises = routine.exercises.map((exercise) => createExercise(exercise));
         const existing = routines.find((item) => item.name === name);
         if (existing) {
           const updated: SavedRoutine = {
